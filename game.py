@@ -1,5 +1,6 @@
 import json
 import os
+import time
 
 SAVE_FILE = "save.json"
 
@@ -29,20 +30,26 @@ def save_game(state):
 
 def game_loop(state):
     """Put your actual game logic in here."""
-    print(f"Current total: {state['total']}")
+    print(f"Your balance: {state['total']}")
 
-    try:
-        number = float(input("Enter a number: "))
-    except ValueError:
-        print("That's not a number!")
-        return
+    if input("Reset balance? (y/n) ").lower() == "y":
+        state["total"] = 0
+        print("Balance reset.")
 
-    # Keep whole numbers clean (5 instead of 5.0)
-    if number.is_integer():
-        number = int(number)
+    else:
 
-    state["total"] += number
-    print(f"New total: {state['total']}")
+        try:
+            number = float(input("How much money do you want to add? "))
+        except ValueError:
+            print("That's not a number!")
+            return
+
+        # Keep whole numbers clean (5 instead of 5.0)
+        if number.is_integer():
+            number = int(number)
+
+        state["total"] += number
+        print(f"New balance: {state['total']}")
 
 
 def main():

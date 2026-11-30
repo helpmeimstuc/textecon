@@ -6,7 +6,7 @@ SAVE_FILE = "save.json"
 
 # Default values for a brand new game. Add new variables here.
 DEFAULT_STATE = {
-    "total": 0,
+    "money": 0,
 }
 
 
@@ -29,27 +29,44 @@ def save_game(state):
 
 
 def game_loop(state):
-    """Put your actual game logic in here."""
-    print(f"Your balance: {state['total']}")
 
-    if input("Reset balance? (y/n) ").lower() == "y":
-        state["total"] = 0
-        print("Balance reset.")
-
-    else:
-
-        try:
-            number = float(input("How much money do you want to add? "))
-        except ValueError:
-            print("That's not a number!")
+    decision = input("enter command: ").lower()
+    match decision:
+        case "add":
+            add_money(state)
+        case "reset":
+            reset_game(state)
+        case "quit":
+            print("Exiting...")
             return
+        case "help":
+            print(" add \n reset \n quit \n help")
+        case _:
+            print("Invalid input. Please try again.")
 
-        # Keep whole numbers clean (5 instead of 5.0)
-        if number.is_integer():
-            number = int(number)
+    game_loop(state)  # loop back to the start
 
-        state["total"] += number
-        print(f"New balance: {state['total']}")
+    
+
+def reset_game(state):
+    """Reset the game state to default values."""
+    state.clear()
+    state.update(DEFAULT_STATE)
+    print("Game has been reset.")
+
+def add_money(state):
+    try:
+        number = float(input("How much money do you want to add? "))
+    except ValueError:
+        print("That's not a number!")
+        return
+
+    # Keep whole numbers clean (5 instead of 5.0)
+    if number.is_integer():
+        number = int(number)
+
+    state["money"] += number
+    print(f"New money: {state['money']}")
 
 
 def main():

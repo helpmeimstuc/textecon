@@ -12,92 +12,154 @@ DEFAULT_STATE = {
     }
 
 
+class Item:
+    def __init__(self, name, amount=0, attributes=None):
+        self.name = name
+        self.amount = amount
+        self.attributes = attributes or {}
+
+    def get_attribute(self, key):
+        return self.attributes.get(key)
 
 def load_game():
     """Load saved data, or start fresh if there's no save file."""
     state = DEFAULT_STATE.copy()
+    state["items"] = {}
     if os.path.exists(SAVE_FILE):
         try:
             with open(SAVE_FILE, "r") as f:
                 state.update(json.load(f))  # keeps new defaults if save is older
         except (json.JSONDecodeError, OSError):
             print("Save file was corrupted, starting fresh.")
+    loaded_items = {}
+    for name, saved_item in state["items"].items():
+        if isinstance(saved_item, dict):
+            amount = saved_item.get("amount", 0)
+            attributes = saved_item.get("attributes", {})
+        else:
+            amount = saved_item
+            attributes = {}
+        loaded_items[name] = Item(name, amount, attributes)
+    state["items"] = loaded_items
     state.setdefault("last_updated", time.time())
     update_income(state)
     return state
 
 
+
 def save_game(state):
     """Write the game state to disk."""
     update_income(state)
+    saved_state = state.copy()
+    saved_state["items"] = {
+        name: {
+            "amount": item.amount,
+            "attributes": item.attributes,
+        }
+        for name, item in state["items"].items()
+    }
     with open(SAVE_FILE, "w") as f:
-        json.dump(state, f, indent=2)
+        json.dump(saved_state, f, indent=2)
 
 
 def game_loop(state):
+    while True:
+        decision = input("enter command: ").lower()
+        decision = decision.split()
+        update_income(state)
+        if not decision:
+            continue
+        match decision[0]:
+            case "add":
+                add_money(state)
+            case "view":
+                view(state)
+            case "buy":
+                amount = _parse_amount(decision)
+                if amount is None:
+                    continue
+                item_name = decision[1].strip() if len(decision) > 1 else input("What do you want to buy? ").strip()
+                try:
+                    cost = float(input("How much does it cost? "))
+                except ValueError:
+                    print("That's not a valid cost!")
+                else:
+                    buy_item(state, item_name, cost, amount)
+            case "reset":
+                reset_game(state)
+            case "quit":
+                print("Exiting...")
+                return
+            case "help":
+                print(" add \n view \n buy \n sell \n reset \n quit \n help")
+            case "sell":
+                amount = _parse_amount(decision)
+                if amount is None:
+                    continue
+                item_name = decision[1].strip() if len(decision) > 1 else input("What do you want to sell? ").strip()
+                try:
+                    price = float(input("How much do you want to sell it for? "))
+                except ValueError:
+                    print("That's not a valid price!")
+                else:
+                    sell_item(state, item_name, price, amount)
+            case _:
+                print(f'"{decision[0]}" is not a recognized command. Type "help" for a list of commands.')
 
-    decision = input("enter command: ").lower()
-    decision = decision.split()
-    update_income(state)
-    match decision[0]:
-        case "add":
-            add_money(state)
-        case "view":
-            view(state)
-        case "buy":
-            item_name = decision[1].strip() if len(decision) > 1 else input("What do you want to buy? ").strip()
-            try:
-                cost = float(input("How much does it cost? "))
-            except ValueError:
-                print("That's not a valid cost!")
-            else:
-                buy_item(state, item_name, cost, len(decision) > 2 and int(decision[2]) or 1)
-        case "reset":
-            reset_game(state)
-        case "quit":
-            print("Exiting...")
-            return
-        case "help":
-            print(" add \n view \n buy \n reset \n quit \n help")
-        case "sell":
-            item_name = decision[1].strip() if len(decision) > 1 else input("What do you want to sell? ").strip()
-            try:
-                price = float(input("How much do you want to sell it for? "))
-            except ValueError:
-                print("That's not a valid price!")
-            else:
-                sell_item(state, item_name, price, len(decision) > 2 and int(decision[2]) or 1)
-        case _:
-            print(f'"{decision[0]}" is not a recognized command. Type "help" for a list of commands.')
+    
 
-    game_loop(state)  # loop back to the start
+def _parse_amount(decision):
+    if len(decision) <= 2:
+        return 1
+    try:
+        amount = int(decision[2])
+    except ValueError:
+        print("That's not a valid amount. Please enter a positive whole number.")
+        return None
+    if amount <= 0:
+        print("That's not a valid amount. Please enter a positive whole number.")
+        return None
+    return amount
+
 
 def buy_item(state, item_name, cost, amount=1):
     update_income(state)
     item_name = item_name.strip().title()
-    if state["money"] >= cost:
-        state["money"] -= cost
-        state["items"][item_name] = state["items"].get(item_name, 0) + amount
-        print(f"Bought {amount} {item_name}(s). You have {state['items'][item_name]} of them.")
+    total_cost = cost * amount
+    if state["money"] >= total_cost:
+        state["money"] -= total_cost
+        if item_name in state["items"]:
+            state["items"][item_name].amount += amount
+        else:
+            state["items"][item_name] = Item(item_name, amount)
+        print(f"Bought {amount} {item_name}(s). You have {state['items'][item_name].amount} of them.")
     else:
-        print(f"Not enough money to buy {item_name}. You need {cost}, but you have {state['money']}.")
+        print(f"Not enough money to buy {amount} {item_name}(s). You need {total_cost}, but you have {state['money']}.")
 
 def reset_game(state):
     """Reset the game state to default values."""
     state.clear()
     state.update(DEFAULT_STATE)
+    state["items"] = {}
     state["last_updated"] = time.time()
     print("Game has been reset.")
 
 def sell_item(state, item_name, price, amount=1):
     update_income(state)
     item_name = item_name.strip().title()
-    if item_name in state["items"] and state["items"][item_name] > 0:
+    stack = state["items"].get(item_name)
+    count = stack.amount if stack else 0
+    if count >= amount:
         state["money"] += price * amount
-        state["items"][item_name] -= amount
-        print(f"Sold {amount} {item_name}(s). You have {state['items'][item_name]} left.")
+        stack.amount -= amount
+        if stack.amount == 0:
+            del state["items"][item_name]
+            remaining = 0
+        else:
+            remaining = stack.amount
+        print(f"Sold {amount} {item_name}(s). You have {remaining} left.")
     else:
-        print(f"You don't have any {item_name} to sell.")
+        print(f"You only have {count} {item_name}(s), so you can't sell {amount}.")
 
 def update_income(state):
     """Add one unit of money for each elapsed second."""
@@ -112,8 +174,8 @@ def view(state):
     """Display the current money balance and items."""
     print(f"Your money: {state['money']}")
     print("Items:")
-    for item, count in state["items"].items():
-        print(f"  {item}: {count}")
+    for item_name, item in state["items"].items():
+        print(f"  {item_name}: {item.amount}")
 
 
 def add_money(state):
@@ -131,6 +193,8 @@ def add_money(state):
 
     state["money"] += number
     print(f"New money: {state['money']}")
+
+
 
 
 def main():

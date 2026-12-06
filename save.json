@@ -1,6 +1,8 @@
 {
-  "money": 179,
+  "money": 342058.0,
   "multiplier": 1,
-  "items": {},
-  "last_updated": 1796189972.6553135
+  "items": {
+    "Sword": 1
+  },
+  "last_updated": 1796531861.6553135
 }

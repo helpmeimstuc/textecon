@@ -9,17 +9,8 @@ DEFAULT_STATE = {
     "money": 0,
     "multiplier": 1,
     "items": {},
+    "current_location": "Town",
     }
-
-
-class Item:
-    def __init__(self, name, amount=0, attributes=None):
-        self.name = name
-        self.amount = amount
-        self.attributes = attributes or {}
-
-    def get_attribute(self, key):
-        return self.attributes.get(key)
 
 def load_game():
     """Load saved data, or start fresh if there's no save file."""
@@ -44,6 +35,38 @@ def load_game():
     state.setdefault("last_updated", time.time())
     update_income(state)
     return state
+
+class Item:
+    def __init__(self, name, amount=0, attributes=None):
+        self.name = name
+        self.amount = amount
+        self.attributes = attributes or {}
+
+    def get_attribute(self, key):
+        return self.attributes.get(key)
+
+    def set_attribute(self, key, value):
+        self.attributes[key] = value
+
+
+class Location:
+    def __init__(self, name, connections):
+        self.name = name
+        self.connections = connections
+
+
+# Define locations here; connections control travel and map paths.
+LOCATIONS = {
+    "Town": Location("Town", ["Forest", "Market"]),
+    "Market": Location("Market", ["Town", "Mine"]),
+    "Forest": Location("Forest", ["Town", "Mine"]),
+    "Mine": Location("Mine", ["Forest", "Market"]),
+    "Cave": Location("Cave", ["Mine"]),
+    "Castle": Location("Castle", ["Forest"]),
+    "Lake": Location("Lake", ["Forest"]),
+    "Mountain": Location("Mountain", ["Cave"]),
+}
+
 
 
 
@@ -73,7 +96,15 @@ def game_loop(state):
             case "add":
                 add_money(state)
             case "view":
-                view(state)
+                item_name = " ".join(decision[1:]) if len(decision) > 1 else None
+                view(state, item_name)
+            case "map":
+                show_map(state)
+            case "travel":
+                if len(decision) < 2:
+                    print("Usage: travel <location>")
+                else:
+                    travel(state, " ".join(decision[1:]))
             case "buy":
                 amount = _parse_amount(decision)
                 if amount is None:
@@ -91,7 +122,7 @@ def game_loop(state):
                 print("Exiting...")
                 return
             case "help":
-                print(" add \n view \n buy \n sell \n reset \n quit \n help")
+                print(" add \n view \n map \n travel <location> \n buy \n sell \n reset \n quit \n help")
             case "sell":
                 amount = _parse_amount(decision)
                 if amount is None:
@@ -144,6 +175,41 @@ def reset_game(state):
     state["last_updated"] = time.time()
     print("Game has been reset.")
 
+
+def show_map(state):
+    """List each location followed by its connected locations."""
+    print("WORLD MAP")
+    for name, location in LOCATIONS.items():
+        marker = ">" if name == state["current_location"] else " "
+        print(f"{marker} {name}")
+        if not location.connections:
+            print("    (no connections)")
+        for connected_name in location.connections:
+            if connected_name not in LOCATIONS:
+                raise ValueError(
+                    f"{name} connects to unknown location {connected_name}."
+                )
+            print(f"    - {connected_name}")
+
+
+def travel(state, location_name):
+    """Move to a directly connected location."""
+    current_name = state["current_location"]
+    current = LOCATIONS[current_name]
+    target_name = next(
+        (name for name in LOCATIONS if name.casefold() == location_name.casefold()),
+        None,
+    )
+    # A destination must exist and be an immediate neighbor of the current location.
+    if target_name is None:
+        print(f"There is no location named {location_name}.")
+    elif target_name not in current.connections:
+        print(f"You can't travel directly from {current_name} to {target_name}.")
+    else:
+        state["current_location"] = target_name
+        print(f"You traveled from {current_name} to {target_name}.")
+
+
 def sell_item(state, item_name, price, amount=1):
     update_income(state)
     item_name = item_name.strip().title()
@@ -170,12 +236,25 @@ def update_income(state):
         state["last_updated"] += elapsed
 
 
-def view(state):
-    """Display the current money balance and items."""
+def view(state, item_name=None):
+    """Display the current balance and items, or one item's attributes."""
+    if item_name is not None:
+        item = state["items"].get(item_name.strip().title())
+        if item is None:
+            print(f"You don't have an item named {item_name.strip().title()}.")
+            return
+        print(f"Attributes for {item.name}:")
+        if item.attributes:
+            for name, value in item.attributes.items():
+                print(f"  {name}: {value}")
+        else:
+            print("  No attributes set.")
+        return
+
     print(f"Your money: {state['money']}")
     print("Items:")
-    for item_name, item in state["items"].items():
-        print(f"  {item_name}: {item.amount}")
+    for name, item in state["items"].items():
+        print(f"  {name}: {item.amount}")
 
 
 def add_money(state):

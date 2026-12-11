@@ -1,8 +1,12 @@
 {
-  "money": 342058.0,
+  "money": 425531.0,
   "multiplier": 1,
   "items": {
-    "Sword": 1
+    "Sword": {
+      "amount": 1,
+      "attributes": {}
+    }
   },
-  "last_updated": 1796531861.6553135
+  "current_location": "Town",
+  "last_updated": 1796957512.496961
 }
